@@ -1,0 +1,350 @@
+/******************************************************************************
+
+Welcome to GDB Online.
+  GDB online is an online compiler and debugger tool for C, C++, Python, PHP, Ruby, 
+  C#, OCaml, VB, Perl, Swift, Prolog, Javascript, Pascal, COBOL, HTML, CSS, JS
+  Code, Compile, Run and Debug online from anywhere in world.
+
+*******************************************************************************/
+#include <iostream>
+#include <vector>
+#include <algorithm>
+#include <iomanip>
+#include <limits>
+#include <cstdint>
+
+using namespace std;
+
+// Função utilitária para imprimir uma matriz de forma formatada.
+void printMatrix(const vector<vector<int>>& matrix) {
+    for (const auto& row : matrix) {
+        for (int val : row) {
+            cout << setw(6) << val;
+        }
+        cout << endl;
+    }
+}
+
+/**
+ * @brief Encontra uma Solução Básica Factível pelo Método do Canto Noroeste.
+ */
+double northwestCorner(
+    const vector<vector<int>>& costs,
+    vector<int> supply,
+    vector<int> demand,
+    vector<vector<int>>& allocation) {
+
+    int i = 0, j = 0;
+    int num_suppliers = supply.size();
+    int num_consumers = demand.size();
+
+    while (i < num_suppliers && j < num_consumers) {
+        int quantity = min(supply[i], demand[j]);
+        allocation[i][j] = quantity;
+        supply[i] -= quantity;
+        demand[j] -= quantity;
+
+        if (supply[i] == 0) i++;
+        else j++;
+    }
+
+    double total_cost = 0.0;
+    for (int r = 0; r < num_suppliers; ++r) {
+        for (int c = 0; c < num_consumers; ++c) {
+            if (allocation[r][c] > 0) {
+                total_cost += allocation[r][c] * costs[r][c];
+            }
+        }
+    }
+    return total_cost;
+}
+
+/**
+ * @brief Encontra uma Solução Básica Factível pelo Método do Custo Mínimo.
+ */
+double minimumCost(
+    const vector<vector<int>>& costs,
+    vector<int> supply,
+    vector<int> demand,
+    vector<vector<int>>& allocation) {
+
+    int num_suppliers = supply.size();
+    int num_consumers = demand.size();
+    vector<bool> supply_done(num_suppliers, false);
+    vector<bool> demand_done(num_consumers, false);
+    
+    int cells_to_fill = num_suppliers * num_consumers;
+    for (int k = 0; k < cells_to_fill; ++k) {
+        int min_cost = numeric_limits<int>::max();
+        int best_row = -1, best_col = -1;
+
+        for (int i = 0; i < num_suppliers; ++i) {
+            if (!supply_done[i]) {
+                for (int j = 0; j < num_consumers; ++j) {
+                    if (!demand_done[j] && costs[i][j] < min_cost) {
+                        min_cost = costs[i][j];
+                        best_row = i;
+                        best_col = j;
+                    }
+                }
+            }
+        }
+        
+        if (best_row == -1) break;
+
+        int quantity = min(supply[best_row], demand[best_col]);
+        allocation[best_row][best_col] = quantity;
+        supply[best_row] -= quantity;
+        demand[best_col] -= quantity;
+        
+        if (supply[best_row] == 0) supply_done[best_row] = true;
+        if (demand[best_col] == 0) demand_done[best_col] = true;
+    }
+
+    double total_cost = 0.0;
+    for (int r = 0; r < num_suppliers; ++r) {
+        for (int c = 0; c < num_consumers; ++c) {
+            if (allocation[r][c] > 0) {
+                total_cost += allocation[r][c] * costs[r][c];
+            }
+        }
+    }
+    return total_cost;
+}
+
+/**
+ * @brief Encontra uma Solução Básica Factível pelo Método de Aproximação de Vogel.
+ */
+double vogelsApproximation(
+    const vector<vector<int>>& costs,
+    vector<int> supply,
+    vector<int> demand,
+    vector<vector<int>>& allocation) {
+    
+    int num_suppliers = supply.size();
+    int num_consumers = demand.size();
+    vector<bool> supply_done(num_suppliers, false);
+    vector<bool> demand_done(num_consumers, false);
+    int allocations_made = 0;
+
+    while(allocations_made < num_suppliers + num_consumers -1) {
+        vector<int> row_penalty;
+        vector<int> col_penalty;
+
+        // 1. Calcular penalidades para linhas ativas
+        for(int i = 0; i < num_suppliers; i++){
+            if(supply_done[i]) {
+                row_penalty.push_back(-1); // Ignorar linha
+                continue;
+            }
+            int min1 = numeric_limits<int>::max(), min2 = numeric_limits<int>::max();
+            for(int j = 0; j < num_consumers; j++){
+                if(!demand_done[j]){
+                    if(costs[i][j] < min1){
+                        min2 = min1;
+                        min1 = costs[i][j];
+                    } else if(costs[i][j] < min2){
+                        min2 = costs[i][j];
+                    }
+                }
+            }
+            row_penalty.push_back(min2 == numeric_limits<int>::max() ? min1 : min2 - min1);
+        }
+
+        // 2. Calcular penalidades para colunas ativas
+        for(int j = 0; j < num_consumers; j++){
+            if(demand_done[j]) {
+                col_penalty.push_back(-1); // Ignorar coluna
+                continue;
+            }
+            int min1 = numeric_limits<int>::max(), min2 = numeric_limits<int>::max();
+            for(int i = 0; i < num_suppliers; i++){
+                if(!supply_done[i]){
+                    if(costs[i][j] < min1){
+                        min2 = min1;
+                        min1 = costs[i][j];
+                    } else if(costs[i][j] < min2){
+                        min2 = costs[i][j];
+                    }
+                }
+            }
+            col_penalty.push_back(min2 == numeric_limits<int>::max() ? min1 : min2 - min1);
+        }
+
+        // 3. Encontrar a maior penalidade
+        int max_penalty = -1;
+        int penalty_row = -1, penalty_col = -1;
+        bool is_row_penalty = false;
+
+        for(int i=0; i<num_suppliers; i++) {
+            if(row_penalty[i] > max_penalty) {
+                max_penalty = row_penalty[i];
+                penalty_row = i;
+                is_row_penalty = true;
+            }
+        }
+        for(int j=0; j<num_consumers; j++) {
+            if(col_penalty[j] > max_penalty) {
+                max_penalty = col_penalty[j];
+                penalty_col = j;
+                is_row_penalty = false;
+            }
+        }
+
+        if(max_penalty == -1) break;
+
+        // 4. Alocar na célula de menor custo da linha/coluna de maior penalidade
+        int alloc_row = -1, alloc_col = -1;
+        int min_cost = numeric_limits<int>::max();
+
+        if(is_row_penalty){
+            for(int j=0; j<num_consumers; j++){
+                if(!demand_done[j] && costs[penalty_row][j] < min_cost){
+                    min_cost = costs[penalty_row][j];
+                    alloc_col = j;
+                }
+            }
+            alloc_row = penalty_row;
+        } else {
+            for(int i=0; i<num_suppliers; i++){
+                if(!supply_done[i] && costs[i][penalty_col] < min_cost){
+                    min_cost = costs[i][penalty_col];
+                    alloc_row = i;
+                }
+            }
+            alloc_col = penalty_col;
+        }
+
+        // 5. Realizar a alocação e atualizar
+        int quantity = min(supply[alloc_row], demand[alloc_col]);
+        allocation[alloc_row][alloc_col] = quantity;
+        supply[alloc_row] -= quantity;
+        demand[alloc_col] -= quantity;
+
+        if(supply[alloc_row] == 0) supply_done[alloc_row] = true;
+        if(demand[alloc_col] == 0) demand_done[alloc_col] = true;
+        allocations_made++;
+    }
+
+    double total_cost = 0.0;
+    for (int r = 0; r < num_suppliers; ++r) {
+        for (int c = 0; c < num_consumers; ++c) {
+            if (allocation[r][c] > 0) {
+                total_cost += allocation[r][c] * costs[r][c];
+            }
+        }
+    }
+    return total_cost;
+}
+
+bool isOptimal(const vector<vector<int>>& costs, const vector<vector<int>>& allocation) {
+    int num_suppliers = costs.size();
+    int num_consumers = costs[0].size();
+
+    vector<int> u(num_suppliers, INT32_MAX);
+    vector<int> v(num_consumers, INT32_MAX);
+    
+    u[0] = 0; // Arbitrário
+
+    bool updated;
+    do {
+        updated = false;
+        for (int i = 0; i < num_suppliers; ++i) {
+            for (int j = 0; j < num_consumers; ++j) {
+                if (allocation[i][j] > 0) { // Célula básica
+                    if (u[i] != INT32_MAX && v[j] == INT32_MAX) {
+                        v[j] = costs[i][j] - u[i];
+                        updated = true;
+                    } else if (u[i] == INT32_MAX && v[j] != INT32_MAX) {
+                        u[i] = costs[i][j] - v[j];
+                        updated = true;
+                    }
+                }
+            }
+        }
+    } while (updated);
+
+    // Verificar custos reduzidos
+    bool optimal = true;
+    for (int i = 0; i < num_suppliers; ++i) {
+        for (int j = 0; j < num_consumers; ++j) {
+            if (allocation[i][j] == 0 && u[i] != INT32_MAX && v[j] != INT32_MAX) {
+                int reduced_cost = costs[i][j] - (u[i] + v[j]);
+                if (reduced_cost < 0) {
+                    cout << "Célula não básica (" << i << "," << j << ") tem custo reduzido negativo: "
+                         << reduced_cost << " => Solução NÃO ótima!" << endl;
+                    optimal = false;
+                }
+            }
+        }
+    }
+
+    if (optimal) {
+        cout << "Todos os custos reduzidos são >= 0. A solução é ÓTIMA!" << endl;
+    }
+
+    return optimal;
+}
+
+
+
+int main() {
+    // --- Dados do Problema com Base no Exemplo do PDF ---
+    vector<vector<int>> costs = {
+        {12, 22, 30},
+        {18, 24, 32},
+        {22, 15, 34}
+    };
+    vector<int> supply = {100, 140, 160};
+    vector<int> demand = {120, 130, 150};
+
+    cout << "==================================================" << endl;
+    cout << "      METODO DO CANTO NOROESTE" << endl;
+    cout << "==================================================" << endl;
+    
+    vector<vector<int>> allocationNW(supply.size(), vector<int>(demand.size(), 0));
+    double total_cost_nw = northwestCorner(costs, supply, demand, allocationNW);
+    
+    cout << "\nMatriz de Alocacao Resultante:" << endl;
+    printMatrix(allocationNW);
+    cout << "\nCusto Total de Transporte: " << total_cost_nw << endl;
+    cout << "(Resultado conforme pagina 19 do documento)" << endl;
+
+
+    cout << "\n\n==================================================" << endl;
+    cout << "      METODO DO CUSTO MINIMO" << endl;
+    cout << "==================================================" << endl;
+
+    vector<vector<int>> allocationMC(supply.size(), vector<int>(demand.size(), 0));
+    double total_cost_mc = minimumCost(costs, supply, demand, allocationMC);
+
+    cout << "\nMatriz de Alocacao Resultante:" << endl;
+    printMatrix(allocationMC);
+    cout << "\nCusto Total de Transporte: " << total_cost_mc << endl;
+    cout << "(Resultado conforme pagina 26 do documento)" << endl;
+    
+    
+    cout << "\n\n==================================================" << endl;
+    cout << "      METODO DE APROXIMACAO DE VOGEL" << endl;
+    cout << "==================================================" << endl;
+
+    vector<vector<int>> allocationVAM(supply.size(), vector<int>(demand.size(), 0));
+    double total_cost_vam = vogelsApproximation(costs, supply, demand, allocationVAM);
+
+    cout << "\nMatriz de Alocacao Resultante:" << endl;
+    printMatrix(allocationVAM);
+    cout << "\nCusto Total de Transporte: " << total_cost_vam << endl;
+    cout << "(Resultado conforme pagina 26 do documento)" << endl;
+    
+    cout << "\nTeste de Otimalidade (Método do Canto Noroeste):" << endl;
+isOptimal(costs, allocationNW);
+
+cout << "\nTeste de Otimalidade (Custo Mínimo):" << endl;
+isOptimal(costs, allocationMC);
+
+cout << "\nTeste de Otimalidade (Aproximação de Vogel):" << endl;
+isOptimal(costs, allocationVAM);
+
+
+    return 0;
+}
